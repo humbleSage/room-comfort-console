@@ -2,12 +2,12 @@
 
 ## Board identity
 
-- Manufacturer/family: LCDWIKI E32R28T / E32N28T
+- Manufacturer/model: ShenZhen QDtech E32R28T
 - MCU module: ESP32-WROOM-32E
-- Display controller: ILI9341
-- Display resolution: 240 × 320
-- Touch: resistive touch controller
-- Flash size: 4 MB
+- Display controller: ILI9341V
+- Touch controller: XPT2046
+- Verified GPIO assignments
+- Remaining unknowns
 
 ## Onboard peripheral and GPIO inventory
 
