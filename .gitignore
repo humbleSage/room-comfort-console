@@ -1,0 +1,57 @@
+# ESP-IDF build output
+build/
+
+# ESP-IDF configuration backups
+sdkconfig
+sdkconfig.old
+
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# Ninja build files
+.ninja_deps
+.ninja_log
+
+# IDE files
+.idea/
+.clion/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python caches
+__pycache__/
+*.pyc
+
+# ESP-IDF Python environment
+.espressif/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# Flash/download artifacts
+*.bin
+*.elf
+*.map
+
+# ESP-IDF managed component downloads
+managed_components/
+
+# Local environment files
+.env
+.env.*
+
+# Backup files
+*.bak
+*.orig
