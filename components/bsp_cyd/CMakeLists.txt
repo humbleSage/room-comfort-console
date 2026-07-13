@@ -11,4 +11,7 @@ idf_component_register(
         "private_include"
     REQUIRES
         driver
+    PRIV_REQUIRES
+        esp_lcd
+        esp_lcd_ili9341
 )

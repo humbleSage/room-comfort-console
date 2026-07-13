@@ -58,8 +58,8 @@ static firmware_info_t firmware_info_read(void)
 
 void app_main(void) {
     const bsp_cyd_display_config_t cfg = {
-        .width = 320,
-        .height = 240,
+        .width = 240,
+        .height = 320,
         .swap_xy = false,
         .mirror_x = false,
         .mirror_y = false,
