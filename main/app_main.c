@@ -61,7 +61,7 @@ void app_main(void) {
         .width = 240,
         .height = 320,
         .swap_xy = false,
-        .mirror_x = false,
+        .mirror_x = true,
         .mirror_y = false,
     };
 

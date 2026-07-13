@@ -4,7 +4,22 @@
 
 static const char *TAG = BSP_CYD_LOG_TAG;
 static lv_display_t *s_lvgl_display;
+static lv_indev_t *s_lvgl_touch;
+static lv_obj_t *s_touch_cursor;
 static bool s_lvgl_initialized;
+
+static void bsp_cyd_lvgl_touch_event(lv_event_t *event) {
+    if (s_touch_cursor == NULL) {
+        return;
+    }
+
+    const lv_event_code_t code = lv_event_get_code(event);
+    if (code == LV_EVENT_PRESSED) {
+        lv_obj_set_style_text_color(s_touch_cursor, lv_color_hex(0xFF3030), LV_PART_MAIN);
+    } else if (code == LV_EVENT_RELEASED) {
+        lv_obj_set_style_text_color(s_touch_cursor, lv_color_hex(0xA0A0A0), LV_PART_MAIN);
+    }
+}
 
 static void bsp_cyd_lvgl_create_validation_screen(void) {
     lv_obj_t *screen = lv_screen_active();
@@ -23,6 +38,78 @@ static void bsp_cyd_lvgl_create_validation_screen(void) {
     lv_label_set_text(label, "LVGL display OK");
     lv_obj_set_style_text_color(label, lv_color_hex(0x00FFFF), LV_PART_MAIN);
     lv_obj_center(label);
+}
+
+static void bsp_cyd_lvgl_create_touch_cursor(void) {
+    s_touch_cursor = lv_label_create(lv_layer_top());
+    lv_label_set_text(s_touch_cursor, "+");
+    lv_obj_set_style_text_color(s_touch_cursor, lv_color_hex(0xA0A0A0), LV_PART_MAIN);
+    lv_obj_set_style_text_font(s_touch_cursor, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_indev_set_cursor(s_lvgl_touch, s_touch_cursor);
+    lv_indev_add_event_cb(s_lvgl_touch, bsp_cyd_lvgl_touch_event, LV_EVENT_ALL, NULL);
+}
+
+void bsp_cyd_lvgl_remove_touch(void) {
+    if (s_lvgl_touch != NULL) {
+        lvgl_port_remove_touch(s_lvgl_touch);
+        s_lvgl_touch = NULL;
+    }
+    if (s_touch_cursor != NULL && s_lvgl_initialized) {
+        bsp_cyd_lock();
+        lv_obj_delete(s_touch_cursor);
+        s_touch_cursor = NULL;
+        bsp_cyd_unlock();
+    }
+}
+
+esp_err_t bsp_cyd_lvgl_add_touch(void) {
+    if (!s_lvgl_initialized || s_lvgl_display == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (s_lvgl_touch != NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_lcd_touch_handle_t touch = NULL;
+    esp_err_t err = bsp_cyd_touch_get_handle(&touch);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    const lvgl_port_touch_cfg_t touch_config = {
+        .disp = s_lvgl_display,
+        .handle = touch,
+        .scale = {
+            .x = 1.0f,
+            .y = 1.0f,
+        },
+    };
+
+    s_lvgl_touch = lvgl_port_add_touch(&touch_config);
+    if (s_lvgl_touch == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    bsp_cyd_lock();
+    bsp_cyd_lvgl_create_touch_cursor();
+    bsp_cyd_unlock();
+
+    ESP_LOGI(TAG, "XPT2046 registered as LVGL pointer input");
+    return ESP_OK;
+}
+
+void bsp_cyd_lvgl_deinit(void) {
+    if (!s_lvgl_initialized) {
+        return;
+    }
+
+    bsp_cyd_lvgl_remove_touch();
+    if (s_lvgl_display != NULL) {
+        lvgl_port_remove_disp(s_lvgl_display);
+        s_lvgl_display = NULL;
+    }
+    lvgl_port_deinit();
+    s_lvgl_initialized = false;
 }
 
 esp_err_t bsp_cyd_lvgl_init(const bsp_cyd_display_config_t *config) {
@@ -54,15 +141,10 @@ esp_err_t bsp_cyd_lvgl_init(const bsp_cyd_display_config_t *config) {
         .hres = config->width,
         .vres = config->height,
         .monochrome = false,
-        /*
-         * E32R28T panel orientation correction:
-         * The LVGL framebuffer requires X-axis mirroring for
-         * correct physical orientation on this CYD revision.
-         */
         .rotation = {
-            .swap_xy = false,
-            .mirror_x = true,
-            .mirror_y = false,
+            .swap_xy = config->swap_xy,
+            .mirror_x = config->mirror_x,
+            .mirror_y = config->mirror_y,
         },
         .color_format = LV_COLOR_FORMAT_RGB565,
         .flags = {
