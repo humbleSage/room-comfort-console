@@ -24,6 +24,6 @@ direct_dependencies:
 - espressif/cmake_utilities
 - idf
 - lvgl/lvgl
-manifest_hash: 5c3c3eab7fe40a3eaa65e431982ccb3361d83b10102f92458061845cea42c62b
+manifest_hash: c993203ee9079c67f20d81333bd9fdeee116cf38d0433d4e673f54dce787f77c
 target: esp32
 version: 2.0.0
