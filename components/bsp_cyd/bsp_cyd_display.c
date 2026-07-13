@@ -20,14 +20,13 @@
 #define BSP_CYD_LCD_TEST_STRIPE_HEIGHT   20
 #define BSP_CYD_LCD_MAX_LOGICAL_WIDTH    BSP_CYD_LCD_PHYSICAL_HEIGHT
 #define BSP_CYD_LCD_MAX_TRANSFER_SIZE    (BSP_CYD_LCD_MAX_LOGICAL_WIDTH * \
-                                          BSP_CYD_LCD_TEST_STRIPE_HEIGHT * \
+                                          BSP_CYD_LVGL_BUFFER_HEIGHT * \
                                           sizeof(uint16_t))
 
 static const char *TAG = BSP_CYD_LOG_TAG;
 
 static esp_lcd_panel_io_handle_t s_panel_io;
 static esp_lcd_panel_handle_t s_panel;
-static SemaphoreHandle_t s_transfer_done;
 static bool s_spi_bus_initialized;
 static bool s_display_initialized;
 
@@ -42,7 +41,7 @@ static bool IRAM_ATTR bsp_cyd_display_transfer_done(esp_lcd_panel_io_handle_t pa
     return task_woken == pdTRUE;
 }
 
-static void bsp_cyd_display_cleanup(void) {
+void bsp_cyd_display_deinit(void) {
     if (s_panel != NULL) {
         esp_lcd_panel_del(s_panel);
         s_panel = NULL;
@@ -54,10 +53,6 @@ static void bsp_cyd_display_cleanup(void) {
     if (s_spi_bus_initialized) {
         spi_bus_free(CYD_LCD_HOST);
         s_spi_bus_initialized = false;
-    }
-    if (s_transfer_done != NULL) {
-        vSemaphoreDelete(s_transfer_done);
-        s_transfer_done = NULL;
     }
     s_display_initialized = false;
 }
@@ -91,7 +86,9 @@ static uint16_t bsp_cyd_display_test_color(int32_t x, int32_t y, int32_t width, 
     }
 }
 
-static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width, int32_t height) {
+static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width,
+                                                   int32_t height,
+                                                   SemaphoreHandle_t transfer_done) {
     const size_t pixel_count = (size_t) width * BSP_CYD_LCD_TEST_STRIPE_HEIGHT;
     uint16_t *pixels = heap_caps_malloc(pixel_count * sizeof(uint16_t), MALLOC_CAP_DMA);
     if (pixels == NULL) {
@@ -116,7 +113,7 @@ static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width, int32_t height
             break;
         }
 
-        if (xSemaphoreTake(s_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        if (xSemaphoreTake(transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
             err = ESP_ERR_TIMEOUT;
             break;
         }
@@ -124,6 +121,54 @@ static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width, int32_t height
 
     free(pixels);
     return err;
+}
+
+esp_err_t bsp_cyd_display_get_handles(esp_lcd_panel_io_handle_t *panel_io,
+                                      esp_lcd_panel_handle_t *panel) {
+    if (panel_io == NULL || panel == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_display_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    *panel_io = s_panel_io;
+    *panel = s_panel;
+    return ESP_OK;
+}
+
+esp_err_t bsp_cyd_display_run_diagnostic(const bsp_cyd_display_config_t *config) {
+    if (config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_display_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    SemaphoreHandle_t transfer_done = xSemaphoreCreateBinary();
+    if (transfer_done == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    const esp_lcd_panel_io_callbacks_t diagnostic_callbacks = {
+        .on_color_trans_done = bsp_cyd_display_transfer_done,
+    };
+    esp_err_t err = esp_lcd_panel_io_register_event_callbacks(s_panel_io,
+                                                               &diagnostic_callbacks,
+                                                               transfer_done);
+    if (err == ESP_OK) {
+        err = bsp_cyd_display_draw_test_pattern(config->width,
+                                                config->height,
+                                                transfer_done);
+    }
+
+    const esp_lcd_panel_io_callbacks_t no_callbacks = { 0 };
+    const esp_err_t unregister_err = esp_lcd_panel_io_register_event_callbacks(s_panel_io,
+                                                                                &no_callbacks,
+                                                                                NULL);
+    vSemaphoreDelete(transfer_done);
+
+    return err != ESP_OK ? err : unregister_err;
 }
 
 esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
@@ -146,11 +191,6 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    s_transfer_done = xSemaphoreCreateBinary();
-    if (s_transfer_done == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-
     const spi_bus_config_t bus_config = {
         .sclk_io_num = CYD_PIN_LCD_SCLK,
         .mosi_io_num = CYD_PIN_LCD_MOSI,
@@ -162,7 +202,7 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
 
     esp_err_t err = spi_bus_initialize(CYD_LCD_HOST, &bus_config, SPI_DMA_CH_AUTO);
     if (err != ESP_OK) {
-        bsp_cyd_display_cleanup();
+        bsp_cyd_display_deinit();
         return err;
     }
     s_spi_bus_initialized = true;
@@ -170,8 +210,8 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
     esp_lcd_panel_io_spi_config_t io_config = ILI9341_PANEL_IO_SPI_CONFIG(
         CYD_PIN_LCD_CS,
         CYD_PIN_LCD_DC,
-        bsp_cyd_display_transfer_done,
-        s_transfer_done
+        NULL,
+        NULL
     );
     io_config.pclk_hz = BSP_CYD_LCD_PIXEL_CLOCK_HZ;
 
@@ -179,7 +219,7 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
                                    &io_config,
                                    &s_panel_io);
     if (err != ESP_OK) {
-        bsp_cyd_display_cleanup();
+        bsp_cyd_display_deinit();
         return err;
     }
 
@@ -209,11 +249,8 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {
     if (err == ESP_OK) {
         err = esp_lcd_panel_disp_on_off(s_panel, true);
     }
-    if (err == ESP_OK) {
-        err = bsp_cyd_display_draw_test_pattern(config->width, config->height);
-    }
     if (err != ESP_OK) {
-        bsp_cyd_display_cleanup();
+        bsp_cyd_display_deinit();
         return err;
     }
 

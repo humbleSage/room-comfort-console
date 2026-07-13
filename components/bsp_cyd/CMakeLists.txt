@@ -14,4 +14,5 @@ idf_component_register(
     PRIV_REQUIRES
         esp_lcd
         esp_lcd_ili9341
+        esp_lvgl_port
 )

@@ -19,5 +19,16 @@ esp_err_t bsp_cyd_init(const bsp_cyd_display_config_t *config) {
         return err;
     }
 
-    return bsp_cyd_display_init(config);
+    err = bsp_cyd_display_init(config);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = bsp_cyd_lvgl_init(config);
+    if (err != ESP_OK) {
+        bsp_cyd_display_deinit();
+        return err;
+    }
+
+    return ESP_OK;
 }
