@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include "esp_err.h"
 
 typedef struct {
@@ -28,9 +29,9 @@ static void start_display(void) {
     ESP_ERROR_CHECK(bsp_cyd_set_brightness(70));
 
     bsp_cyd_lock();
-    lv_obj_t *label = lv_label_create(lv_screen_active());
-    lv_label_set_text(label, "Touch the corners.");
-    lv_obj_center(label);
+    //lv_obj_t *label = lv_label_create(lv_screen_active());
+    //lv_label_set_text(label, "Touch the corners.");
+    //lv_obj_center(label);
     bsp_cyd_unlock();
 }
 

@@ -3,6 +3,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "bsp_cyd.h"
 
 static const char *TAG = "main";
 
@@ -31,7 +32,8 @@ static firmware_info_t firmware_info_read(void)
     return info;
 }
 
-void app_main(void)
+// The following code block commented out to test the initial BSP implementation.
+/*void app_main(void)
 {
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -52,4 +54,17 @@ void app_main(void)
              (unsigned)esp_get_free_heap_size(),
              (unsigned)esp_get_minimum_free_heap_size());
     ESP_LOGI(TAG, "****************************************");
+}*/
+
+void app_main(void) {
+    const bsp_cyd_display_config_t cfg = {
+        .width = 320,
+        .height = 240,
+        .swap_xy = false,
+        .mirror_x = false,
+        .mirror_y = false,
+    };
+
+    ESP_ERROR_CHECK(bsp_cyd_init(&cfg));
+    ESP_ERROR_CHECK(bsp_cyd_set_brightness(50));
 }
