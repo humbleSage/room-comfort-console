@@ -1,206 +1,190 @@
 # Room Comfort Console
 
-An ESP32-based environmental monitoring console built as a long-term embedded systems learning project.
+An ESP32-based environmental monitoring console built as a long-term
+embedded systems learning project.
 
-The goal is to create a reusable reference architecture combining:
-
-- ESP32 firmware development
-- ESP-IDF
-- FreeRTOS
-- LVGL user interfaces
-- touch interaction
-- environmental sensing
-- MQTT communication
-- Home Assistant integration
-
-The project is intentionally developed as a complete embedded system rather than a collection of isolated examples.
-
----
+The Room Comfort Console is a complete embedded device built around an
+ESP32 touchscreen display. The goal is to develop a reusable embedded
+architecture combining hardware abstraction, firmware organization,
+graphical interfaces, sensing, and network integration.
 
 ## Current Status
 
-**Phase:** Phase 1 - Freeze the Platform and Understand the Board
+**Phase:** Phase 2 Complete - Display, Backlight, and Touch BSP
 
 **Firmware Version:** 0.1.0
 
-**ESP-IDF Version:** 5.5.4
+**Platform:**
 
-**Target:** Classic ESP32
+-   ESP-IDF 5.5.4
+-   ESP32-WROOM-32E
+-   LVGL 9.5.x
+-   esp_lvgl_port 2.x
 
----
+Completed:
+
+-   ESP-IDF project structure
+-   Remote development workflow
+-   BSP architecture
+-   ILI9341 display integration
+-   LVGL display support
+-   XPT2046 touchscreen integration
+-   LVGL input registration
+-   Touch/display orientation handling
+
+Planned:
+
+-   BME280 environmental sensing
+-   Application state architecture
+-   FreeRTOS task design
+-   Persistent settings
+-   MQTT communication
+-   Home Assistant integration
 
 ## Hardware
 
-### Display Console
-
 Board:
 
-- LCDWIKI E32R28T / E32N28T
-- ESP32-WROOM-32E
-- ILI9341 display controller
-- 2.8 inch 240x320 TFT display
-- Resistive touch controller
-- 4 MB flash
+**LCDWIKI E32R28T / E32N28T**
 
-Note:
+Features:
 
-This project uses a non-standard CYD variant. Generic ESP32-2432S028R pin definitions should not be assumed.
+-   ESP32-WROOM-32E
+-   ILI9341 240x320 display
+-   XPT2046 resistive touch controller
+-   4 MB flash
+-   USB-C programming interface
 
-Board-specific hardware details are isolated in:
+Board-specific hardware details live inside:
 
+    components/bsp_cyd/
+
+## Architecture
+
+    Application
+        |
+        v
+    bsp_cyd
+        |
+        +----------------+
+        |                |
+        v                v
+    Display Hardware   Touch Hardware
+        |                |
+        v                v
+    ILI9341           XPT2046
+
+        |
+        v
+
+    esp_lvgl_port
+
+        |
+        v
+
+    LVGL
+
+Hardware details remain inside the BSP. Application code does not
+directly depend on GPIO assignments, SPI configuration, display
+controllers, or touch calibration.
+
+## Display and Touch Orientation
+
+Display and touch coordinate systems are independent.
+
+Display:
+
+``` c
+swap_xy = false
+mirror_x = true
+mirror_y = false
 ```
-components/bsp_cyd/
-```
 
----
+Touch:
+
+``` c
+swap_xy = false
+mirror_x = true
+mirror_y = false
+```
 
 ## Development Environment
 
-Primary development workflow:
-
-```
-CLion
-    |
-    | Remote Toolchain
-    |
-core-dev
-    |
-    | ESP-IDF 5.5.4
-    |
-ESP32 Board
-```
-
-The board is connected directly to `core-dev` for flashing and serial monitoring.
-
----
+    CLion
+       |
+    Remote Development
+       |
+    core-dev
+       |
+    ESP-IDF 5.5.4
+       |
+    ESP32 Hardware
 
 ## Build / Flash / Monitor
 
 Activate ESP-IDF:
 
-```bash
+``` bash
 get_idf55
 ```
 
 Build:
 
-```bash
+``` bash
 idf.py build
 ```
 
 Flash and monitor:
 
-```bash
+``` bash
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
----
-
 ## Project Structure
 
-```
-room-comfort-console/
+    room-comfort-console/
 
-├── main/
-│   └── Application entry point
-│
-├── components/
-│   └── bsp_cyd/
-│       └── Board-specific hardware support
-│
-├── docs/
-│   └── Hardware documentation and design notes
-│
-├── sdkconfig.defaults
-└── CMakeLists.txt
-```
+    ├── main/
+    ├── components/
+    │   └── bsp_cyd/
+    ├── docs/
+    ├── dependencies.lock
+    ├── sdkconfig.defaults
+    └── CMakeLists.txt
 
----
+## Development Philosophy
 
-## Architecture Goals
+-   Hardware-specific knowledge belongs in hardware-specific components.
+-   Application logic should remain portable.
+-   Local operation should not depend on network availability.
+-   Each subsystem should have a clear owner.
 
-The project follows these principles:
+## Roadmap
 
-- Hardware-specific knowledge belongs in board support components.
-- Application logic should not depend on raw GPIO definitions.
-- UI code should not directly own application state.
-- Sensors should communicate through defined interfaces.
-- Network availability should enhance the system without being required for local operation.
-- Every subsystem should have a clear owner.
+-   Phase 0: Project definition and architecture boundaries
+-   Phase 1: Platform validation and board understanding
+-   Phase 2: Display, backlight, and touchscreen BSP
+-   Phase 3: LVGL application framework
+-   Phase 4: Environmental sensing
+-   Phase 5: Application state and FreeRTOS architecture
+-   Phase 6: Persistent settings
+-   Phase 7: MQTT communication
+-   Phase 8: Home Assistant integration
 
----
+## Why This Project Exists
 
-## Current Features
+The goal is not just to make an ESP32 display something.
 
-Completed:
+The goal is to understand how a small embedded product is designed,
+structured, tested, and expanded.
 
-- [x] ESP-IDF 5.5.4 environment
-- [x] Remote CLion development workflow
-- [x] Build and flash pipeline
-- [x] Serial monitoring
-- [x] Board identification
-- [x] Board revision documentation
-- [x] Firmware version reporting
-- [x] Firmware information structure
-- [x] Initial BSP component
-- [x] Initial board pin definitions
+Every completed phase should leave behind:
 
----
+-   working hardware
+-   documented decisions
+-   recorded evidence
+-   reusable architecture
 
-## Current Boot Information
+## License
 
-The firmware reports:
-
-- Project name
-- Firmware version
-- Build date/time
-- ESP-IDF version
-- Chip revision
-- Core count
-- Reset reason
-- Heap statistics
-
----
-
-## Planned Features
-
-Future phases:
-
-- Display driver integration
-- Backlight control
-- Touch interface
-- LVGL UI framework
-- Simulated application state
-- BME280 environmental sensing
-- FreeRTOS task architecture
-- Persistent settings
-- MQTT communication
-- Home Assistant integration
-
----
-
-## Deliberate Exclusions
-
-The first reference release will avoid:
-
-- Cloud dependency
-- Overly complex networking
-- Unnecessary sensors
-- Large-scale automation features
-- Multiple hardware platforms
-- Premature optimization
-
-The goal is a stable, understandable embedded system.
-
----
-
-## Notes
-
-This project is being developed as a learning artifact and future reference platform.
-
-The emphasis is not only on making the device work, but on understanding:
-
-- why the architecture exists,
-- where responsibilities belong,
-- how hardware and software boundaries are maintained,
-- and how a small embedded system grows without becoming fragile.
+Personal learning project.
