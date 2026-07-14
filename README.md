@@ -3,14 +3,12 @@
 An ESP32-based environmental monitoring console built as a long-term
 embedded systems learning project.
 
-The Room Comfort Console is a complete embedded device built around an
-ESP32 touchscreen display. The goal is to develop a reusable embedded
-architecture combining hardware abstraction, firmware organization,
+The Room Comfort Console is being developed as a complete embedded device built around an ESP32 touchscreen display. The goal is to develop a reusable embedded architecture combining hardware abstraction, firmware organization,
 graphical interfaces, sensing, and network integration.
 
 ## Current Status
 
-**Phase:** Phase 2 Complete - Display, Backlight, and Touch BSP
+**Phase:** Phase 2 In Progress - Display, Backlight, and Touch BSP
 
 **Firmware Version:** 0.1.0
 
@@ -45,7 +43,7 @@ Planned:
 
 Board:
 
-**LCDWIKI E32R28T / E32N28T**
+**ShenZhen QDtech E32R28T**
 
 Features:
 
@@ -60,29 +58,36 @@ Board-specific hardware details live inside:
     components/bsp_cyd/
 
 ## Architecture
-
+```text
     Application
-        |
-        v
-    bsp_cyd
-        |
-        +----------------+
-        |                |
-        v                v
-    Display Hardware   Touch Hardware
-        |                |
-        v                v
-    ILI9341           XPT2046
-
-        |
-        v
-
-    esp_lvgl_port
-
-        |
-        v
-
-    LVGL
+    |
+    v
+bsp_cyd public interface
+    |
+    +-- bsp_cyd_display
+    |       |
+    |       v
+    |     esp_lcd
+    |       |
+    |       v
+    |     ILI9341
+    |
+    +-- bsp_cyd_touch
+    |       |
+    |       v
+    |  esp_lcd_touch
+    |       |
+    |       v
+    |     XPT2046
+    |
+    +-- bsp_cyd_lvgl
+            |
+            v
+      esp_lvgl_port
+            |
+            v
+          LVGL
+```
 
 Hardware details remain inside the BSP. Application code does not
 directly depend on GPIO assignments, SPI configuration, display
@@ -161,15 +166,16 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 ## Roadmap
 
--   Phase 0: Project definition and architecture boundaries
--   Phase 1: Platform validation and board understanding
--   Phase 2: Display, backlight, and touchscreen BSP
--   Phase 3: LVGL application framework
--   Phase 4: Environmental sensing
--   Phase 5: Application state and FreeRTOS architecture
--   Phase 6: Persistent settings
--   Phase 7: MQTT communication
--   Phase 8: Home Assistant integration
+- Phase 0 — Prepare the Project Without Expanding It
+- Phase 1 — Freeze the Platform and Understand the Board
+- Phase 2 — Display, Backlight, and Touch BSP
+- Phase 3 — UI Against Simulated State
+- Phase 4 — BME280 and the Single-Writer Application Core
+- Phase 5 — Commands and Persistent Settings
+- Phase 6 — Wi-Fi as an Optional Service
+- Phase 7 — MQTT Contract
+- Phase 8 — Home Assistant Integration
+- Phase 9 — Failure Testing and Reference Release
 
 ## Why This Project Exists
 
