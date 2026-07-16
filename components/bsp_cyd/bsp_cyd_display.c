@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <inttypes.h>
 #include <stdint.h>
 
 #include "bsp_cyd_internal.h"
@@ -12,6 +13,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #define BSP_CYD_LCD_PHYSICAL_WIDTH       240
 #define BSP_CYD_LCD_PHYSICAL_HEIGHT      320
@@ -29,6 +31,20 @@ static esp_lcd_panel_io_handle_t s_panel_io;
 static esp_lcd_panel_handle_t s_panel;
 static bool s_spi_bus_initialized;
 static bool s_display_initialized;
+
+typedef struct {
+    const char *name;
+    uint32_t rgb888;
+    uint16_t rgb565;
+} bsp_cyd_validation_color_t;
+
+static const bsp_cyd_validation_color_t s_validation_colors[] = {
+    { .name = "RED",   .rgb888 = 0xFF0000, .rgb565 = 0xF800 },
+    { .name = "GREEN", .rgb888 = 0x00FF00, .rgb565 = 0x07E0 },
+    { .name = "BLUE",  .rgb888 = 0x0000FF, .rgb565 = 0x001F },
+    { .name = "BLACK", .rgb888 = 0x000000, .rgb565 = 0x0000 },
+    { .name = "WHITE", .rgb888 = 0xFFFFFF, .rgb565 = 0xFFFF },
+};
 
 static bool IRAM_ATTR bsp_cyd_display_transfer_done(esp_lcd_panel_io_handle_t panel_io,
                                                      esp_lcd_panel_io_event_data_t *event_data,
@@ -57,42 +73,19 @@ void bsp_cyd_display_deinit(void) {
     s_display_initialized = false;
 }
 
-static uint16_t bsp_cyd_display_test_color(int32_t x, int32_t y, int32_t width, int32_t height) {
-    const int32_t marker_size = 20;
-
-    if (x < marker_size && y < marker_size) {
-        return 0xFFFF; /* White: top-left orientation marker. */
-    }
-    if (x >= width - marker_size && y < marker_size) {
-        return 0xFFE0; /* Yellow: top-right orientation marker. */
-    }
-    if (x < marker_size && y >= height - marker_size) {
-        return 0x07FF; /* Cyan: bottom-left orientation marker. */
-    }
-    if (x >= width - marker_size && y >= height - marker_size) {
-        return 0xF81F; /* Magenta: bottom-right orientation marker. */
-    }
-
-    const int32_t band = (y * 4) / height;
-    switch (band) {
-        case 0:
-            return 0xF800; /* Red. */
-        case 1:
-            return 0x07E0; /* Green. */
-        case 2:
-            return 0x001F; /* Blue. */
-        default:
-            return 0x0000; /* Black. */
-    }
-}
-
-static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width,
-                                                   int32_t height,
-                                                   SemaphoreHandle_t transfer_done) {
+static esp_err_t bsp_cyd_display_fill_color(int32_t width,
+                                            int32_t height,
+                                            uint16_t rgb565,
+                                            SemaphoreHandle_t transfer_done) {
     const size_t pixel_count = (size_t) width * BSP_CYD_LCD_TEST_STRIPE_HEIGHT;
     uint16_t *pixels = heap_caps_malloc(pixel_count * sizeof(uint16_t), MALLOC_CAP_DMA);
     if (pixels == NULL) {
         return ESP_ERR_NO_MEM;
+    }
+
+    const uint16_t panel_color = SPI_SWAP_DATA_TX(rgb565, BSP_CYD_LCD_BITS_PER_PIXEL);
+    for (size_t pixel = 0; pixel < pixel_count; ++pixel) {
+        pixels[pixel] = panel_color;
     }
 
     esp_err_t err = ESP_OK;
@@ -100,13 +93,6 @@ static esp_err_t bsp_cyd_display_draw_test_pattern(int32_t width,
         const int32_t stripe_height = (height - y_start < BSP_CYD_LCD_TEST_STRIPE_HEIGHT)
                                       ? height - y_start
                                       : BSP_CYD_LCD_TEST_STRIPE_HEIGHT;
-
-        for (int32_t y = 0; y < stripe_height; ++y) {
-            for (int32_t x = 0; x < width; ++x) {
-                const uint16_t color = bsp_cyd_display_test_color(x, y_start + y, width, height);
-                pixels[(y * width) + x] = SPI_SWAP_DATA_TX(color, BSP_CYD_LCD_BITS_PER_PIXEL);
-            }
-        }
 
         err = esp_lcd_panel_draw_bitmap(s_panel, 0, y_start, width, y_start + stripe_height, pixels);
         if (err != ESP_OK) {
@@ -137,8 +123,9 @@ esp_err_t bsp_cyd_display_get_handles(esp_lcd_panel_io_handle_t *panel_io,
     return ESP_OK;
 }
 
-esp_err_t bsp_cyd_display_run_diagnostic(const bsp_cyd_display_config_t *config) {
-    if (config == NULL) {
+esp_err_t bsp_cyd_display_run_color_validation(const bsp_cyd_display_config_t *config,
+                                               uint32_t dwell_time_ms) {
+    if (config == NULL || dwell_time_ms == 0) {
         return ESP_ERR_INVALID_ARG;
     }
     if (!s_display_initialized) {
@@ -156,19 +143,35 @@ esp_err_t bsp_cyd_display_run_diagnostic(const bsp_cyd_display_config_t *config)
     esp_err_t err = esp_lcd_panel_io_register_event_callbacks(s_panel_io,
                                                                &diagnostic_callbacks,
                                                                transfer_done);
-    if (err == ESP_OK) {
-        err = bsp_cyd_display_draw_test_pattern(config->width,
-                                                config->height,
-                                                transfer_done);
+    for (size_t color_index = 0;
+         err == ESP_OK && color_index < sizeof(s_validation_colors) / sizeof(s_validation_colors[0]);
+         ++color_index) {
+        const bsp_cyd_validation_color_t *color = &s_validation_colors[color_index];
+        ESP_LOGI(TAG,
+                 "Color %u/%u: %s, RGB888=0x%06" PRIX32 ", RGB565=0x%04X, fill start",
+                 (unsigned) color_index + 1,
+                 (unsigned) (sizeof(s_validation_colors) / sizeof(s_validation_colors[0])),
+                 color->name,
+                 color->rgb888,
+                 color->rgb565);
+
+        err = bsp_cyd_display_fill_color(config->width,
+                                         config->height,
+                                         color->rgb565,
+                                         transfer_done);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG,
+                     "%s full-screen transfer complete; observation interval: %" PRIu32 " ms",
+                     color->name,
+                     dwell_time_ms);
+            vTaskDelay(pdMS_TO_TICKS(dwell_time_ms));
+        }
     }
 
-    const esp_lcd_panel_io_callbacks_t no_callbacks = { 0 };
-    const esp_err_t unregister_err = esp_lcd_panel_io_register_event_callbacks(s_panel_io,
-                                                                                &no_callbacks,
-                                                                                NULL);
+    bsp_cyd_display_deinit();
     vSemaphoreDelete(transfer_done);
 
-    return err != ESP_OK ? err : unregister_err;
+    return err;
 }
 
 esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config) {

@@ -13,8 +13,9 @@ esp_err_t bsp_cyd_display_init(const bsp_cyd_display_config_t *config);
 void bsp_cyd_display_deinit(void);
 esp_err_t bsp_cyd_display_get_handles(esp_lcd_panel_io_handle_t *panel_io,
                                       esp_lcd_panel_handle_t *panel);
-/* Alternate pre-LVGL troubleshooting path; not called during normal startup. */
-esp_err_t bsp_cyd_display_run_diagnostic(const bsp_cyd_display_config_t *config);
+/* Standalone pre-LVGL validation path; never called during normal startup. */
+esp_err_t bsp_cyd_display_run_color_validation(const bsp_cyd_display_config_t *config,
+                                               uint32_t dwell_time_ms);
 esp_err_t bsp_cyd_lvgl_init(const bsp_cyd_display_config_t *config);
 void bsp_cyd_lvgl_deinit(void);
 esp_err_t bsp_cyd_touch_init(const bsp_cyd_display_config_t *config);

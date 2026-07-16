@@ -1,0 +1,2 @@
+# Room Comfort Console display validation firmware defaults.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

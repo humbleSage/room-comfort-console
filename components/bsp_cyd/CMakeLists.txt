@@ -5,6 +5,7 @@ idf_component_register(
         "bsp_cyd_touch.c"
         "bsp_cyd_backlight.c"
         "bsp_cyd_lvgl.c"
+        "bsp_cyd_validation.c"
     INCLUDE_DIRS
         "include"
     PRIV_INCLUDE_DIRS
