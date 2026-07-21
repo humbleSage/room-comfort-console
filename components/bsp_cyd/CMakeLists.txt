@@ -3,6 +3,7 @@ idf_component_register(
         "bsp_cyd.c"
         "bsp_cyd_display.c"
         "bsp_cyd_touch.c"
+        "bsp_cyd_touch_mapping.c"
         "bsp_cyd_backlight.c"
         "bsp_cyd_lvgl.c"
         "bsp_cyd_validation.c"

@@ -11,6 +11,7 @@ static esp_lcd_panel_io_handle_t s_touch_io;
 static esp_lcd_touch_handle_t s_touch;
 static bool s_touch_spi_initialized;
 static bool s_touch_initialized;
+static bsp_cyd_touch_mode_t s_touch_mode;
 
 void bsp_cyd_touch_deinit(void) {
     if (s_touch != NULL) {
@@ -26,6 +27,7 @@ void bsp_cyd_touch_deinit(void) {
         s_touch_spi_initialized = false;
     }
     s_touch_initialized = false;
+    s_touch_mode = BSP_CYD_TOUCH_MODE_PRODUCTION;
 }
 
 esp_err_t bsp_cyd_touch_get_handle(esp_lcd_touch_handle_t *touch) {
@@ -41,6 +43,11 @@ esp_err_t bsp_cyd_touch_get_handle(esp_lcd_touch_handle_t *touch) {
 }
 
 esp_err_t bsp_cyd_touch_init(const bsp_cyd_display_config_t *config) {
+    return bsp_cyd_touch_init_mode(config, BSP_CYD_TOUCH_MODE_PRODUCTION);
+}
+
+esp_err_t bsp_cyd_touch_init_mode(const bsp_cyd_display_config_t *config,
+                                  bsp_cyd_touch_mode_t mode) {
     if (config == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -72,6 +79,13 @@ esp_err_t bsp_cyd_touch_init(const bsp_cyd_display_config_t *config) {
         return err;
     }
 
+    if (mode != BSP_CYD_TOUCH_MODE_PRODUCTION &&
+        mode != BSP_CYD_TOUCH_MODE_RAW_VALIDATION) {
+        bsp_cyd_touch_deinit();
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    const bool raw_validation = mode == BSP_CYD_TOUCH_MODE_RAW_VALIDATION;
     const esp_lcd_touch_config_t touch_config = {
         .x_max = config->width,
         .y_max = config->height,
@@ -83,7 +97,7 @@ esp_err_t bsp_cyd_touch_init(const bsp_cyd_display_config_t *config) {
         },
         .flags = {
             .swap_xy = false,
-            .mirror_x = true,
+            .mirror_x = raw_validation ? false : true,
             .mirror_y = false,
         },
     };
@@ -95,7 +109,49 @@ esp_err_t bsp_cyd_touch_init(const bsp_cyd_display_config_t *config) {
     }
 
     s_touch_initialized = true;
+    s_touch_mode = mode;
     ESP_LOGI(TAG, "XPT2046 initialized at %dx%d on SPI3 (polling)",
              config->width, config->height);
     return ESP_OK;
+}
+
+esp_err_t bsp_cyd_touch_read_raw(bsp_cyd_raw_touch_sample_t *sample) {
+    if (sample == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *sample = (bsp_cyd_raw_touch_sample_t) { 0 };
+
+#if CONFIG_XPT2046_CONVERT_ADC_TO_COORDS
+    ESP_LOGE(TAG, "Raw touch unavailable: ADC-to-coordinate conversion is enabled");
+    return ESP_ERR_NOT_SUPPORTED;
+#else
+    if (!s_touch_initialized || s_touch_mode != BSP_CYD_TOUCH_MODE_RAW_VALIDATION) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = esp_lcd_touch_read_data(s_touch);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    esp_lcd_touch_point_data_t point = { 0 };
+    uint8_t point_count = 0;
+    err = esp_lcd_touch_get_data(s_touch, &point, &point_count, 1);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (point_count == 0) {
+        return ESP_OK;
+    }
+    if (point.x > 4095 || point.y > 4095) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    sample->contact = true;
+    sample->coordinate_valid = true;
+    sample->raw_x = point.x;
+    sample->raw_y = point.y;
+    sample->strength = point.strength;
+    return ESP_OK;
+#endif
 }
