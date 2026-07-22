@@ -1,196 +1,138 @@
 # Room Comfort Console
 
-An ESP32-based environmental monitoring console built as a long-term
-embedded systems learning project.
+Room Comfort Console is an ESP32-based environmental console project built to
+develop a dependable embedded platform before adding sensing, application
+state, persistence, or network services. The completed Phase 0--2 baseline
+establishes the reference hardware, a board-support package (BSP), display and
+LVGL integration, touch acquisition, and repeatable hardware-in-loop
+validation.
 
-The Room Comfort Console is being developed as a complete embedded device built around an ESP32 touchscreen display. The goal is to develop a reusable embedded architecture combining hardware abstraction, firmware organization,
-graphical interfaces, sensing, and network integration.
+## Project status
 
-## Current Status
+**Phases 0--2 complete.** The archived implementation baseline is tagged
+`phase-2` at commit `0de1778`.
 
-**Phase:** Phase 2 In Progress - Display, Backlight, and Touch BSP
+| Item | Reference configuration |
+|---|---|
+| Board | ShenZhen QDtech E32R28T |
+| MCU | ESP32-WROOM-32E |
+| Display | ILI9341V, 240 x 320, RGB565 |
+| Touch | XPT2046 resistive controller |
+| Framework | ESP-IDF 5.5.4 |
+| Graphics | LVGL 9.5.0 with ESP LVGL Port 2.8.0~1 |
+| Reference orientation | Portrait, 240 x 320 |
 
-**Firmware Version:** 0.1.0
+## Current capabilities
 
-**Platform:**
+- Board-specific GPIO, SPI, display, touch, backlight, and LVGL integration
+  are contained in `components/bsp_cyd`.
+- The ILI9341 display initializes through `esp_lcd` and renders LVGL content.
+- The XPT2046 controller is acquired through the BSP and can be registered as
+  an LVGL pointer device.
+- Standalone validation applications exercise full-screen color output, raw
+  four-corner touch acquisition, and unit-specific calibrated mapping.
+- The backlight supports deterministic off/on behavior through the BSP.
 
--   ESP-IDF 5.5.4
--   ESP32-WROOM-32E
--   LVGL 9.5.x
--   esp_lvgl_port 2.x
+## Validation status
 
-Completed:
+The project uses operator-assisted hardware-in-loop validation. These tests
+exercise physical hardware and are not replacements for conventional automated
+unit tests.
 
--   ESP-IDF project structure
--   Remote development workflow
--   BSP architecture
--   ILI9341 display integration
--   LVGL display support
--   XPT2046 touchscreen integration
--   LVGL input registration
--   Touch/display orientation handling
+| Area | Status | Evidence |
+|---|---|---|
+| Display | Pass | [Full-screen color validation](docs/validation/display-validation.md) |
+| LVGL | Pass | [UI rendering and integration](docs/validation/display-validation.md#lvgl-integration) |
+| Raw touch | Pass | [Four-corner raw validation](docs/validation/raw-touch-validation.md) |
+| Calibration | Pass | [Unit-specific calibrated validation](docs/validation/calibrated-touch-validation.md) |
+| Reboot resilience | Pass | [Ten-reboot validation](docs/validation/reboot-validation.md) |
+| Brightness | Deferred | Binary backlight behavior confirmed; proportional PWM is not implemented |
 
-Planned:
-
--   BME280 environmental sensing
--   Application state architecture
--   FreeRTOS task design
--   Persistent settings
--   MQTT communication
--   Home Assistant integration
-
-## Hardware
-
-Board:
-
-**ShenZhen QDtech E32R28T**
-
-Features:
-
--   ESP32-WROOM-32E
--   ILI9341 240x320 display
--   XPT2046 resistive touch controller
--   4 MB flash
--   USB-C programming interface
-
-Board-specific hardware details live inside:
-
-    components/bsp_cyd/
+The calibrated validation proves the mapping for the tested physical unit. The
+unit-specific calibration is not activated in the normal production touch path
+at this checkpoint.
 
 ## Architecture
+
 ```text
-    Application
+Application
     |
     v
 bsp_cyd public interface
     |
-    +-- bsp_cyd_display
-    |       |
-    |       v
-    |     esp_lcd
-    |       |
-    |       v
-    |     ILI9341
-    |
-    +-- bsp_cyd_touch
-    |       |
-    |       v
-    |  esp_lcd_touch
-    |       |
-    |       v
-    |     XPT2046
-    |
-    +-- bsp_cyd_lvgl
-            |
-            v
-      esp_lvgl_port
-            |
-            v
-          LVGL
+    +-- display ----> esp_lcd ----> ILI9341V
+    +-- touch ------> esp_lcd_touch / XPT2046
+    +-- LVGL -------> esp_lvgl_port
+    +-- backlight --> GPIO21, binary off/on
 ```
 
-Hardware details remain inside the BSP. Application code does not
-directly depend on GPIO assignments, SPI configuration, display
-controllers, or touch calibration.
+Application code does not own or depend on raw GPIO assignments, SPI host
+setup, controller handles, display transfer buffers, or a future PWM
+implementation. See the [architecture overview](docs/architecture/system-overview.md)
+and [BSP ownership model](docs/architecture/bsp-boundary-and-ownership.md).
 
-## Display and Touch Orientation
+## Known limitations
 
-Display and touch coordinate systems are independent.
+- The reference build is intentionally locked to portrait orientation.
+- Touch calibration values are specific to the measured physical unit.
+- Unit-specific calibrated mapping is validated but not enabled in the normal
+  production touch path.
+- Backlight control is binary: `0%` is off and any nonzero request is on.
+- Generalized display/touch rotation and proportional PWM brightness remain
+  future BSP enhancements, not incomplete Phase 2 work.
+- The current SPI host allocation leaves no persistent hardware SPI host for
+  the separate microSD/expansion signal group.
 
-Display:
+## Build, flash, and monitor
 
-``` c
-swap_xy = false
-mirror_x = true
-mirror_y = false
-```
+Activate an ESP-IDF 5.5.4 environment, then run from the repository root:
 
-Touch:
-
-``` c
-swap_xy = false
-mirror_x = true
-mirror_y = false
-```
-
-## Development Environment
-
-    CLion
-       |
-    Remote Development
-       |
-    core-dev
-       |
-    ESP-IDF 5.5.4
-       |
-    ESP32 Hardware
-
-## Build / Flash / Monitor
-
-Activate ESP-IDF:
-
-``` bash
-get_idf55
-```
-
-Build:
-
-``` bash
+```bash
 idf.py build
-```
-
-Flash and monitor:
-
-``` bash
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-## Project Structure
+Replace `/dev/ttyUSB0` with the serial port for the connected board. Each
+standalone validation application has its own build and operator instructions
+under `tests/`.
 
-    room-comfort-console/
+## Repository layout
 
-    ├── main/
-    ├── components/
-    │   └── bsp_cyd/
-    ├── docs/
-    ├── dependencies.lock
-    ├── sdkconfig.defaults
-    └── CMakeLists.txt
+```text
+components/bsp_cyd/    Reference-board BSP
+components/            Pinned display and LVGL integration components
+main/                  Reference application composition
+tests/display/         Standalone display validation
+tests/touch/           Standalone raw and calibrated touch validation
+docs/                  Engineering documentation and Phase 0--2 record
+```
 
-## Development Philosophy
-
--   Hardware-specific knowledge belongs in hardware-specific components.
--   Application logic should remain portable.
--   Local operation should not depend on network availability.
--   Each subsystem should have a clear owner.
+Start with the [documentation index](docs/README.md) or read the
+[Phase 0--2 completion report](docs/phase-reports/phase-0-2-completion.md).
 
 ## Roadmap
 
-- Phase 0 — Prepare the Project Without Expanding It
-- Phase 1 — Freeze the Platform and Understand the Board
-- Phase 2 — Display, Backlight, and Touch BSP
-- Phase 3 — UI Against Simulated State
-- Phase 4 — BME280 and the Single-Writer Application Core
-- Phase 5 — Commands and Persistent Settings
-- Phase 6 — Wi-Fi as an Optional Service
-- Phase 7 — MQTT Contract
-- Phase 8 — Home Assistant Integration
-- Phase 9 — Failure Testing and Reference Release
+- Phase 3: UI against simulated application state
+- Phase 4: BME280 integration and single-writer application core
+- Later phases: commands, persistent settings, optional networking, MQTT, and
+  Home Assistant integration
 
-## Why This Project Exists
+Deferred BSP work is tracked separately in
+[Deferred BSP Enhancements](docs/future/deferred-bsp-enhancements.md).
 
-The goal is not just to make an ESP32 display something.
+## AI-assisted development disclosure
 
-The goal is to understand how a small embedded product is designed,
-structured, tested, and expanded.
+AI tools were used during this project as a coach, pair programmer, and
+documentation librarian. They helped explore technical questions, review
+implementation approaches, organize evidence, and draft or refine portions of
+the code and documentation.
 
-Every completed phase should leave behind:
-
--   working hardware
--   documented decisions
--   recorded evidence
--   reusable architecture
+The project owner selected the reference sources, defined the requirements and
+scope, made the engineering and architectural decisions, performed the physical
+hardware validation, and reviewed the resulting work. Responsibility for the
+project and its published claims remains with the project owner.
 
 ## License
 
-Personal learning project.
+This repository is currently maintained as a personal learning project. No
+repository-level license file has been provided.
